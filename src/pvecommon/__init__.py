@@ -18,8 +18,10 @@ def ttl_cache_with_randomness(max_ttl, randomness_factor):
     def decorator(func):
         @wraps(func)
         def wrapper(*args, **kwargs):
-            # Create a key based on the args and kwargs
-            key = str(args) + str(kwargs)
+            # Create a key based on args and kwargs, excluding 'timeout' from kwargs
+            # This ensures that timeout parameter doesn't affect cache key
+            cache_kwargs = {k: v for k, v in kwargs.items() if k != 'timeout'}
+            key = str(args) + str(cache_kwargs)
             # Check if the key is in the cache and not expired
             if key in cache:
                 result, timestamp = cache[key]
@@ -32,7 +34,9 @@ def ttl_cache_with_randomness(max_ttl, randomness_factor):
             return result
 
         def invalidate_cache(*args, **kwargs):
-            key = str(args) + str(kwargs)
+            # Match the cache key generation logic when invalidating
+            cache_kwargs = {k: v for k, v in kwargs.items() if k != 'timeout'}
+            key = str(args) + str(cache_kwargs)
             if key in cache:
                 del cache[key]
 
@@ -43,7 +47,7 @@ def ttl_cache_with_randomness(max_ttl, randomness_factor):
     return decorator
 
 @ttl_cache_with_randomness(qm_max_ttl, qm_rand)
-def qm_term_cmd(vm_id, cmd, timeout=global_qm_timeout): # TODO: ignore cmd timeout in cache key
+def qm_term_cmd(vm_id, cmd, timeout=global_qm_timeout):
     global deferred_closing
     child = pexpect.spawn(f'qm monitor {vm_id}')
     try:
@@ -56,7 +60,7 @@ def qm_term_cmd(vm_id, cmd, timeout=global_qm_timeout): # TODO: ignore cmd timeo
             child.close()
         except pexpect.exceptions.ExceptionPexpect:
             if qm_monitor_defer_close:
-                logging.warn(f"Failed to close {vm_id=}, {cmd=}; deferring")
+                logging.warning(f"Failed to close {vm_id=}, {cmd=}; deferring")
                 deferred_closing.append((child, datetime.now()))
 
     if qm_monitor_defer_close:

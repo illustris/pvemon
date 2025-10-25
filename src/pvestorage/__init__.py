@@ -2,6 +2,7 @@ import os
 import re
 import logging
 import pprint
+import builtins
 
 from prometheus_client.core import InfoMetricFamily, GaugeMetricFamily, CounterMetricFamily, REGISTRY
 
@@ -108,13 +109,13 @@ def get_storage_size(storage):
                 # Parse the output
                 lines = result.stdout.strip().split("\n")
                 if len(lines) < 2:
-                    logging.warn(f"Unexpected zpool list output format for {pool_name}")
+                    logging.warning(f"Unexpected zpool list output format for {pool_name}")
                     return None
 
                 # Extract values from the second line (the data line)
                 values = lines[1].split()
                 if len(values) < 4:
-                    logging.warn(f"Insufficient data in zpool list output for {pool_name}")
+                    logging.warning(f"Insufficient data in zpool list output for {pool_name}")
                     return None
 
                 # Values are: NAME SIZE ALLOC FREE ...
@@ -127,7 +128,7 @@ def get_storage_size(storage):
                     "free": free_space
                 }
             except (subprocess.SubprocessError, ValueError, IndexError) as e:
-                logging.warn(f"Error running zpool list for {pool_name}: {e}")
+                logging.warning(f"Error running zpool list for {pool_name}: {e}")
                 return None
 
         elif storage["type"] in ["dir", "nfs", "cephfs"]:
@@ -146,7 +147,7 @@ def get_storage_size(storage):
         # TODO: handle rbd
 
     except Exception as e:
-        logging.warn(f"get_storage_size: unknown error, {storage=}, error: {e}")
+        logging.warning(f"get_storage_size: unknown error, {storage=}, error: {e}")
 
     # Return None if the case is not handled
     return None
@@ -155,7 +156,8 @@ def collect_storage_metrics():
     logging.debug("collect_storage_metrics() called")
     gauge_dict = {}
     info_dict = {}
-    prefix = cli_args.metrics_prefix
+    # Access global cli_args set by main module via builtins
+    prefix = builtins.cli_args.metrics_prefix
     for name, description, labels in gauge_settings:
         gauge_dict[name] = GaugeMetricFamily(f"{prefix}_{name}", description, labels=labels)
 
@@ -171,7 +173,7 @@ def collect_storage_metrics():
 
         info_dict["node_storage"].add_metric([], storage_info)
         size = get_storage_size(storage)
-        if size != None:
+        if size is not None:
             gauge_dict["node_storage_size"].add_metric([storage["name"], storage["type"]], size["total"])
             gauge_dict["node_storage_free"].add_metric([storage["name"], storage["type"]], size["free"])
 

@@ -32,7 +32,6 @@ pool_cache = {
 }
 
 DEFAULT_PORT = 9116
-DEFAULT_INTERVAL = 10
 DEFAULT_PREFIX = "pve"
 DEFAULT_HOST = "0.0.0.0"
 
@@ -95,12 +94,19 @@ def create_or_get_info(info_name, labels, dynamic_infos, info_lock):
 
 def get_memory_info(pid):
     metrics = {}
-    with open(f"/proc/{pid}/status") as f:
-        for line in f:
-            if line.startswith(("Vm", "Rss", "Hugetlb")):
-                key, value, unit = line.split()
-                if unit == "kB":
-                    metrics[key.lower()] = int(value) * 1024  # convert KB to bytes
+    try:
+        with open(f"/proc/{pid}/status") as f:
+            for line in f:
+                if line.startswith(("Vm", "Rss", "Hugetlb")):
+                    parts = line.split()
+                    if len(parts) >= 3:
+                        key, value, unit = parts[0], parts[1], parts[2]
+                        if unit == "kB":
+                            metrics[key.lower()] = int(value) * 1024  # convert KB to bytes
+    except (FileNotFoundError, PermissionError, ValueError) as e:
+        logging.warning(f"Could not read memory info for PID {pid}: {e}")
+    except Exception as e:
+        logging.warning(f"Unexpected error reading memory info for PID {pid}: {e}")
     return metrics
 
 
@@ -321,10 +327,10 @@ def collect_kvm_metrics():
                 prom_disk_info = create_or_get_info("kvm_disk", disk_labels.keys(), dynamic_infos, info_lock)
                 prom_disk_info.add_metric(disk_labels.values(), disk_info)
                 disk_size = qmblock.get_disk_size(disk_info["disk_path"], disk_info["disk_type"])
-                if disk_size == None and disk_info["disk_type"] != "qcow2":
+                if disk_size is None and disk_info["disk_type"] != "qcow2":
                     logging.debug(f"collect_kvm_metrics: failed to get disk size for {disk_info=}")
-                else:
-                    gauge_dict["kvm_disk_size"].add_metric([id, disk_name], qmblock.get_disk_size(disk_info["disk_path"], disk_info["disk_type"]))
+                elif disk_size is not None:
+                    gauge_dict["kvm_disk_size"].add_metric([id, disk_name], disk_size)
 
         list(executor.map(map_netstat_proc, [ proc[2] for proc in procs ]))
         list(executor.map(map_disk_proc, [ proc[2] for proc in procs ]))
@@ -344,10 +350,10 @@ class PVECollector(object):
         return
 
     def collect(self):
-        if cli_args.collect_running_vms.lower() == 'true':
+        if builtins.cli_args.collect_running_vms.lower() == 'true':
             for x in collect_kvm_metrics():
                 yield x
-        if cli_args.collect_storage.lower() == 'true':
+        if builtins.cli_args.collect_storage.lower() == 'true':
             for x in pvestorage.collect_storage_metrics():
                 yield x
 
@@ -355,7 +361,6 @@ def main():
     parser = argparse.ArgumentParser(description='PVE metrics exporter for Prometheus')
     parser.add_argument('--port', type=int, default=DEFAULT_PORT, help='Port for the exporter to listen on')
     parser.add_argument('--host', type=str, default=DEFAULT_HOST, help='Host address to bind the exporter to')
-    parser.add_argument('--interval', type=int, default=DEFAULT_INTERVAL, help='THIS OPTION DOES NOTHING')
     parser.add_argument('--collect-running-vms', type=str, default='true', help='Enable or disable collecting running VMs metric (true/false)')
     parser.add_argument('--collect-storage', type=str, default='true', help='Enable or disable collecting storage info (true/false)')
     parser.add_argument('--metrics-prefix', type=str, default=DEFAULT_PREFIX, help='<prefix>_ will be prepended to each metric name')
@@ -366,22 +371,26 @@ def main():
     parser.add_argument('--qm-rand', type=int, default=60, help='randomize qm monitor cache expiry')
     parser.add_argument('--qm-monitor-defer-close', type=str, default="true", help='defer and retry closing unresponsive qm monitor sessions')
 
-    # hack to access cli_args across modules
+    # Store cli_args in builtins to allow access across modules
+    # This pattern allows modules like pvestorage to access configuration
+    # without circular imports or complex dependency injection
     builtins.cli_args = parser.parse_args()
 
-    loglevel = getattr(logging, cli_args.loglevel.upper(), None)
+    loglevel = getattr(logging, builtins.cli_args.loglevel.upper(), None)
     if not isinstance(loglevel, int):
-        raise ValueError(f'Invalid log level: {cli_args.loglevel}')
+        raise ValueError(f'Invalid log level: {builtins.cli_args.loglevel}')
     logging.basicConfig(level=loglevel,format='%(asctime)s: %(message)s')
 
+    # Set global configuration variables
+    # Note: Using module-level globals is not ideal but maintains backward compatibility
     global prefix
-    prefix = cli_args.metrics_prefix
-    pvecommon.global_qm_timeout = cli_args.qm_terminal_timeout
-    pvecommon.qm_max_ttl = cli_args.qm_max_ttl
-    pvecommon.qm_rand = cli_args.qm_rand
-    pvecommon.qm_monitor_defer_close = cli_args.qm_monitor_defer_close
+    prefix = builtins.cli_args.metrics_prefix
+    pvecommon.global_qm_timeout = builtins.cli_args.qm_terminal_timeout
+    pvecommon.qm_max_ttl = builtins.cli_args.qm_max_ttl
+    pvecommon.qm_rand = builtins.cli_args.qm_rand
+    pvecommon.qm_monitor_defer_close = builtins.cli_args.qm_monitor_defer_close
 
-    if cli_args.profile.lower() == 'true':
+    if builtins.cli_args.profile.lower() == 'true':
         profiler = cProfile.Profile()
         profiler.enable()
         collect_kvm_metrics()
@@ -390,7 +399,7 @@ def main():
         return
     else:
         REGISTRY.register(PVECollector())
-        start_http_server(cli_args.port, addr=cli_args.host)
+        start_http_server(builtins.cli_args.port, addr=builtins.cli_args.host)
 
     while True:
         time.sleep(100)
