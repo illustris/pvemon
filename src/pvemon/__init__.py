@@ -369,6 +369,26 @@ def main():
     # hack to access cli_args across modules
     builtins.cli_args = parser.parse_args()
 
+    # Validate arguments
+    if not 1 <= cli_args.port <= 65535:
+        parser.error(f'Port must be between 1 and 65535, got {cli_args.port}')
+
+    if cli_args.qm_terminal_timeout < 1:
+        parser.error(f'qm-terminal-timeout must be positive, got {cli_args.qm_terminal_timeout}')
+
+    if cli_args.qm_max_ttl < 0:
+        parser.error(f'qm-max-ttl must be non-negative, got {cli_args.qm_max_ttl}')
+
+    if cli_args.qm_rand < 0:
+        parser.error(f'qm-rand must be non-negative, got {cli_args.qm_rand}')
+
+    if not cli_args.metrics_prefix:
+        parser.error('metrics-prefix cannot be empty')
+
+    # Validate metrics prefix (must be valid Prometheus metric name component)
+    if not re.match(r'^[a-zA-Z_][a-zA-Z0-9_]*$', cli_args.metrics_prefix):
+        parser.error(f'metrics-prefix must match [a-zA-Z_][a-zA-Z0-9_]*, got {cli_args.metrics_prefix}')
+
     loglevel = getattr(logging, cli_args.loglevel.upper(), None)
     if not isinstance(loglevel, int):
         raise ValueError(f'Invalid log level: {cli_args.loglevel}')
