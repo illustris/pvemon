@@ -3,6 +3,8 @@ import random
 import pexpect
 import logging
 from functools import wraps
+from hashlib import sha256
+import json
 
 from datetime import datetime, timedelta
 
@@ -24,13 +26,41 @@ global_qm_timeout = 10
 qm_max_ttl = 600
 qm_rand = 60
 
+def _make_cache_key(args, kwargs):
+    """
+    Create a cache key from function arguments.
+    Uses JSON serialization and SHA256 hashing for efficiency.
+    """
+    try:
+        # Try to create a hashable key using tuple (fast path)
+        # This works for simple immutable arguments
+        key_parts = []
+        for arg in args:
+            if isinstance(arg, (str, int, float, bool, type(None))):
+                key_parts.append(arg)
+            else:
+                # Fall back to JSON+hash for complex types
+                key_data = json.dumps({'args': args, 'kwargs': kwargs}, sort_keys=True, default=str)
+                return sha256(key_data.encode('utf-8')).hexdigest()
+
+        # Add kwargs
+        if kwargs:
+            key_parts.append(tuple(sorted(kwargs.items())))
+
+        return tuple(key_parts)
+    except (TypeError, ValueError):
+        # If all else fails, use JSON+hash
+        key_data = json.dumps({'args': args, 'kwargs': kwargs}, sort_keys=True, default=str)
+        return sha256(key_data.encode('utf-8')).hexdigest()
+
+
 def ttl_cache_with_randomness(max_ttl, randomness_factor):
     cache = {}
     def decorator(func):
         @wraps(func)
         def wrapper(*args, **kwargs):
             # Create a key based on the args and kwargs
-            key = str(args) + str(kwargs)
+            key = _make_cache_key(args, kwargs)
             # Check if the key is in the cache and not expired
             if key in cache:
                 result, timestamp = cache[key]
@@ -43,7 +73,7 @@ def ttl_cache_with_randomness(max_ttl, randomness_factor):
             return result
 
         def invalidate_cache(*args, **kwargs):
-            key = str(args) + str(kwargs)
+            key = _make_cache_key(args, kwargs)
             if key in cache:
                 del cache[key]
 
