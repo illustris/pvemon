@@ -31,7 +31,6 @@ pool_cache = {
 }
 
 DEFAULT_PORT = 9116
-DEFAULT_INTERVAL = 10
 DEFAULT_PREFIX = "pve"
 DEFAULT_HOST = "0.0.0.0"
 
@@ -357,7 +356,6 @@ def main():
     parser = argparse.ArgumentParser(description='PVE metrics exporter for Prometheus')
     parser.add_argument('--port', type=int, default=DEFAULT_PORT, help='Port for the exporter to listen on')
     parser.add_argument('--host', type=str, default=DEFAULT_HOST, help='Host address to bind the exporter to')
-    parser.add_argument('--interval', type=int, default=DEFAULT_INTERVAL, help='THIS OPTION DOES NOTHING')
     parser.add_argument('--collect-running-vms', action='store_true', default=True, help='Enable collecting running VMs metrics')
     parser.add_argument('--no-collect-running-vms', action='store_false', dest='collect_running_vms', help='Disable collecting running VMs metrics')
     parser.add_argument('--collect-storage', action='store_true', default=True, help='Enable collecting storage metrics')
