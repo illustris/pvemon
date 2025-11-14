@@ -344,10 +344,10 @@ class PVECollector(object):
 
     def collect(self):
         cfg = config.get_config()
-        if cfg.collect_running_vms.lower() == 'true':
+        if cfg.collect_running_vms:
             for x in collect_kvm_metrics():
                 yield x
-        if cfg.collect_storage.lower() == 'true':
+        if cfg.collect_storage:
             for x in pvestorage.collect_storage_metrics():
                 yield x
 
@@ -356,15 +356,18 @@ def main():
     parser.add_argument('--port', type=int, default=DEFAULT_PORT, help='Port for the exporter to listen on')
     parser.add_argument('--host', type=str, default=DEFAULT_HOST, help='Host address to bind the exporter to')
     parser.add_argument('--interval', type=int, default=DEFAULT_INTERVAL, help='THIS OPTION DOES NOTHING')
-    parser.add_argument('--collect-running-vms', type=str, default='true', help='Enable or disable collecting running VMs metric (true/false)')
-    parser.add_argument('--collect-storage', type=str, default='true', help='Enable or disable collecting storage info (true/false)')
+    parser.add_argument('--collect-running-vms', action='store_true', default=True, help='Enable collecting running VMs metrics')
+    parser.add_argument('--no-collect-running-vms', action='store_false', dest='collect_running_vms', help='Disable collecting running VMs metrics')
+    parser.add_argument('--collect-storage', action='store_true', default=True, help='Enable collecting storage metrics')
+    parser.add_argument('--no-collect-storage', action='store_false', dest='collect_storage', help='Disable collecting storage metrics')
     parser.add_argument('--metrics-prefix', type=str, default=DEFAULT_PREFIX, help='<prefix>_ will be prepended to each metric name')
     parser.add_argument('--loglevel', type=str, default='INFO', help='Set log level (DEBUG, INFO, WARNING, ERROR, CRITICAL)')
-    parser.add_argument('--profile', type=str, default='false', help='collect metrics once, and print profiling stats')
+    parser.add_argument('--profile', action='store_true', default=False, help='Collect metrics once and print profiling stats')
     parser.add_argument('--qm-terminal-timeout', type=int, default=10, help='timeout for qm terminal commands')
     parser.add_argument('--qm-max-ttl', type=int, default=600, help='cache ttl for data pulled from qm monitor')
     parser.add_argument('--qm-rand', type=int, default=60, help='randomize qm monitor cache expiry')
-    parser.add_argument('--qm-monitor-defer-close', type=str, default="true", help='defer and retry closing unresponsive qm monitor sessions')
+    parser.add_argument('--qm-monitor-defer-close', action='store_true', default=True, help='Defer and retry closing unresponsive qm monitor sessions')
+    parser.add_argument('--no-qm-monitor-defer-close', action='store_false', dest='qm_monitor_defer_close', help='Do not defer closing unresponsive qm monitor sessions')
 
     args = parser.parse_args()
 
@@ -404,7 +407,7 @@ def main():
     pvecommon.qm_rand = cfg.qm_rand
     pvecommon.qm_monitor_defer_close = cfg.qm_monitor_defer_close
 
-    if cfg.profile.lower() == 'true':
+    if cfg.profile:
         profiler = cProfile.Profile()
         profiler.enable()
         collect_kvm_metrics()
