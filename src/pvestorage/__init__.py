@@ -4,6 +4,7 @@ import logging
 import pprint
 
 from prometheus_client.core import InfoMetricFamily, GaugeMetricFamily, CounterMetricFamily, REGISTRY
+import config
 
 gauge_settings = [
     ('node_storage_size', 'Size of the storage pool. This number is inaccurate for ZFS.', ['name', 'type']),
@@ -155,7 +156,8 @@ def collect_storage_metrics():
     logging.debug("collect_storage_metrics() called")
     gauge_dict = {}
     info_dict = {}
-    prefix = cli_args.metrics_prefix
+    cfg = config.get_config()
+    prefix = cfg.metrics_prefix
     for name, description, labels in gauge_settings:
         gauge_dict[name] = GaugeMetricFamily(f"{prefix}_{name}", description, labels=labels)
 
