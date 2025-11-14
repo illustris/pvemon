@@ -324,7 +324,7 @@ def collect_kvm_metrics():
                 if disk_size == None and disk_info["disk_type"] != "qcow2":
                     logging.debug(f"collect_kvm_metrics: failed to get disk size for {disk_info=}")
                 else:
-                    gauge_dict["kvm_disk_size"].add_metric([id, disk_name], qmblock.get_disk_size(disk_info["disk_path"], disk_info["disk_type"]))
+                    gauge_dict["kvm_disk_size"].add_metric([id, disk_name], disk_size)
 
         list(executor.map(map_netstat_proc, [ proc[2] for proc in procs ]))
         list(executor.map(map_disk_proc, [ proc[2] for proc in procs ]))
