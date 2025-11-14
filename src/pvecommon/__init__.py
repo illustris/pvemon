@@ -6,6 +6,17 @@ from functools import wraps
 
 from datetime import datetime, timedelta
 
+
+class QMMonitorError(Exception):
+    """Exception raised when QEMU monitor operations fail."""
+    pass
+
+
+class ProcessCleanupError(Exception):
+    """Exception raised when child processes cannot be terminated."""
+    pass
+
+
 qm_monitor_defer_close = True
 deferred_closing = []
 
@@ -45,18 +56,27 @@ def ttl_cache_with_randomness(max_ttl, randomness_factor):
 @ttl_cache_with_randomness(qm_max_ttl, qm_rand)
 def qm_term_cmd(vm_id, cmd, timeout=global_qm_timeout): # TODO: ignore cmd timeout in cache key
     global deferred_closing
-    child = pexpect.spawn(f'qm monitor {vm_id}')
     try:
-        child.expect('qm>', timeout=timeout)
-        child.sendline(cmd)
-        child.expect('qm>', timeout=timeout)
-        raw_output = child.before.decode('utf-8').strip()
+        child = pexpect.spawn(f'qm monitor {vm_id}')
+    except (OSError, pexpect.exceptions.ExceptionPexpect) as e:
+        raise QMMonitorError(f"Failed to spawn qm monitor for VM {vm_id}: {e}")
+
+    try:
+        try:
+            child.expect('qm>', timeout=timeout)
+            child.sendline(cmd)
+            child.expect('qm>', timeout=timeout)
+            raw_output = child.before.decode('utf-8').strip()
+        except pexpect.TIMEOUT as e:
+            raise QMMonitorError(f"Timeout waiting for qm monitor response for VM {vm_id}, cmd '{cmd}': {e}")
+        except (UnicodeDecodeError, AttributeError) as e:
+            raise QMMonitorError(f"Failed to decode qm monitor output for VM {vm_id}: {e}")
     finally:
         try:
             child.close()
-        except pexpect.exceptions.ExceptionPexpect:
+        except pexpect.exceptions.ExceptionPexpect as e:
             if qm_monitor_defer_close:
-                logging.warn(f"Failed to close {vm_id=}, {cmd=}; deferring")
+                logging.warning(f"Failed to close qm monitor for VM {vm_id}, cmd '{cmd}'; deferring: {e}")
                 deferred_closing.append((child, datetime.now()))
 
     if qm_monitor_defer_close:
@@ -74,6 +94,8 @@ def qm_term_cmd(vm_id, cmd, timeout=global_qm_timeout): # TODO: ignore cmd timeo
         deferred_closing = still_deferred
 
         if deferred_closing:
-            raise Exception("Could not terminate some child processes after 10 seconds.")
+            raise ProcessCleanupError(
+                f"Could not terminate {len(deferred_closing)} child process(es) after 10 seconds"
+            )
 
     return raw_output

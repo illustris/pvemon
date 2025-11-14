@@ -3,8 +3,15 @@ import re
 import os
 import json
 import stat
+import logging
 
 import pvecommon
+
+
+class DiskSizeError(Exception):
+    """Exception raised when disk size cannot be determined."""
+    pass
+
 
 extract_disk_info_max_retries = 1
 
@@ -98,22 +105,36 @@ def extract_disk_info_from_monitor(vm_id, retries = 0):
     return disks_map
 
 def get_disk_size(disk_path, disk_type):
-    if stat.S_ISBLK(os.stat(disk_path).st_mode):
-        disk_name = os.path.basename(os.path.realpath(disk_path))
-        size_file_path = f"/sys/block/{disk_name}/size"
-        sector_size_file_path = f"/sys/block/{disk_name}/queue/hw_sector_size"
+    try:
+        stat_info = os.stat(disk_path)
+    except (OSError, FileNotFoundError) as e:
+        logging.warning(f"Cannot stat disk path {disk_path}: {e}")
+        return None
 
-        with open(size_file_path, 'r') as f:
-            sectors = int(f.read().strip())
+    try:
+        if stat.S_ISBLK(stat_info.st_mode):
+            disk_name = os.path.basename(os.path.realpath(disk_path))
+            size_file_path = f"/sys/block/{disk_name}/size"
+            sector_size_file_path = f"/sys/block/{disk_name}/queue/hw_sector_size"
 
-            with open(sector_size_file_path, 'r') as sector_size_file:
-                sector_size = int(sector_size_file.read().strip())
+            try:
+                with open(size_file_path, 'r') as f:
+                    sectors = int(f.read().strip())
+
+                with open(sector_size_file_path, 'r') as sector_size_file:
+                    sector_size = int(sector_size_file.read().strip())
 
                 size_in_bytes = sectors * sector_size
-    else:
-        size_in_bytes = os.path.getsize(disk_path)
+            except (FileNotFoundError, ValueError) as e:
+                logging.warning(f"Cannot read block device size for {disk_path}: {e}")
+                return None
+        else:
+            size_in_bytes = os.path.getsize(disk_path)
 
-    return size_in_bytes
+        return size_in_bytes
+    except (OSError, ValueError) as e:
+        logging.warning(f"Error getting disk size for {disk_path}: {e}")
+        return None
 
 if __name__ == "__main__":
     import json

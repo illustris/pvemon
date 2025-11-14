@@ -139,7 +139,9 @@ def read_interface_stats(ifname):
             with open(f"{stats_dir}{filename}", "r") as f:
                 stats[filename] = int(f.read().strip())
     except FileNotFoundError:
-        pass
+        logging.debug(f"Interface {ifname} statistics not found at {stats_dir}")
+    except (OSError, ValueError) as e:
+        logging.warning(f"Error reading stats for interface {ifname}: {e}")
     return stats
 
 def get_pool_info():
