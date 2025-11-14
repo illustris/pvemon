@@ -73,8 +73,16 @@ def parse_mem(cmdline):
     ret = 0
     for arg in cmdline:
         if "memory-backend-ram" in arg:
-            assert(arg[-1]=='M')
-            ret += 1024*int(arg.split("=")[-1][:-1])
+            # Extract size value from argument like "memory-backend-ram,size=2048M"
+            try:
+                size_value = arg.split("=")[-1]
+                if not size_value.endswith('M'):
+                    logging.warning(f"Unexpected memory format in NUMA config: {arg}, expected 'M' suffix")
+                    continue
+                ret += 1024 * int(size_value[:-1])
+            except (ValueError, IndexError) as e:
+                logging.warning(f"Failed to parse NUMA memory size from {arg}: {e}")
+                continue
     return ret
 
 def create_or_get_gauge(metric_name, labels, dynamic_gauges, gauge_lock):
