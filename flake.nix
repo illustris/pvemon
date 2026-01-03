@@ -16,6 +16,8 @@ rec {
 				pname = "pvemon";
 				version = "1.3.3";
 				src = ./src;
+				pyproject = true;
+				build-system = [ python3Packages.setuptools ];
 				propagatedBuildInputs = with python3Packages; [
 					pexpect
 					prometheus-client
