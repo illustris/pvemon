@@ -1,4 +1,3 @@
-import pexpect
 import re
 import os
 import json
